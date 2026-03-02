@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CPU Scheduling Simulator</title>
+
+<style>
+    body {
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        background: linear-gradient(135deg, #1f2937, #111827);
+        color: white;
+        margin: 0;
+        padding: 20px;
+    }
+
+    h1 {
+        text-align: center;
+        margin-bottom: 30px;
+        color: #60a5fa;
+    }
+
+    .container {
+        max-width: 1100px;
+        margin: auto;
+    }
+
+    .card {
+        background: #1f2937;
+        padding: 20px;
+        border-radius: 10px;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+    }
+
+    input, select, button {
+        padding: 8px;
+        margin: 5px;
+        border-radius: 5px;
+        border: none;
+        outline: none;
+    }
+
+    input, select {
+        width: 120px;
+    }
+
+    button {
+        background: #3b82f6;
+        color: white;
+        cursor: pointer;
+        transition: 0.3s;
+    }
+
+    button:hover {
+        background: #2563eb;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 10px;
+        background: #111827;
+        border-radius: 8px;
+        overflow: hidden;
+    }
+
+    th {
+        background: #3b82f6;
+        padding: 10px;
+    }
+
+    td {
+        padding: 8px;
+        text-align: center;
+        border-bottom: 1px solid #374151;
+    }
+
+    .gantt {
+        display: flex;
+        align-items: center;
+        margin-top: 20px;
+        flex-wrap: wrap;
+    }
+
+    .block {
+        padding: 15px;
+        margin: 3px;
+        background: #10b981;
+        color: black;
+        border-radius: 5px;
+        font-weight: bold;
+        min-width: 70px;
+        text-align: center;
+    }
+
+    .time {
+        font-size: 12px;
+        display: block;
+        margin-top: 5px;
+    }
+
+    .result-highlight {
+        font-size: 18px;
+        color: #facc15;
+        margin-top: 15px;
+    }
+
+    .footer {
+        text-align: center;
+        margin-top: 30px;
+        font-size: 14px;
+        color: #9ca3af;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>CPU Scheduling Simulator</h1>
+
+<div class="container">
+
+<div class="card">
+<h3>Add Process</h3>
+<input type="text" id="pid" placeholder="Process ID">
+<input type="number" id="arrival" placeholder="Arrival Time">
+<input type="number" id="burst" placeholder="Burst Time">
+<button onclick="addProcess()">Add Process</button>
+</div>
+
+<div class="card">
+<h3>Scheduling Algorithm</h3>
+<select id="algorithm" onchange="toggleQuantum()">
+    <option value="FCFS">FCFS</option>
+    <option value="SJF">SJF</option>
+    <option value="RR">Round Robin</option>
+</select>
+
+<input type="number" id="quantum" placeholder="Time Quantum" disabled>
+<button onclick="simulate()">Simulate</button>
+<button onclick="resetAll()">Reset</button>
+</div>
+
+<div class="card">
+<h3>Process Table</h3>
+<table id="processTable">
+<tr>
+<th>PID</th>
+<th>Arrival</th>
+<th>Burst</th>
+</tr>
+</table>
+</div>
+
+<div class="card">
+<h3>Results</h3>
+<table id="resultTable"></table>
+<div id="avgWaiting" class="result-highlight"></div>
+</div>
+
+<div class="card">
+<h3>Gantt Chart</h3>
+<div class="gantt" id="ganttChart"></div>
+</div>
+
+</div>
+
+<div class="footer">
+Operating Systems Project | CPU Scheduling Algorithms
+</div>
+
+<script>
+let processes = [];
+
+function toggleQuantum() {
+    document.getElementById("quantum").disabled =
+        document.getElementById("algorithm").value !== "RR";
+}
+
+function addProcess() {
+    let pid = document.getElementById("pid").value.trim();
+    let arrival = parseInt(document.getElementById("arrival").value);
+    let burst = parseInt(document.getElementById("burst").value);
+
+    if (!pid || arrival < 0 || burst <= 0 || isNaN(arrival) || isNaN(burst)) {
+        alert("Please enter valid inputs!");
+        return;
+    }
+
+    processes.push({ pid, arrival, burst, remaining: burst });
+
+    let table = document.getElementById("processTable");
+    let row = table.insertRow();
+    row.insertCell(0).innerText = pid;
+    row.insertCell(1).innerText = arrival;
+    row.insertCell(2).innerText = burst;
+
+    document.getElementById("pid").value = "";
+    document.getElementById("arrival").value = "";
+    document.getElementById("burst").value = "";
+}
+
+function simulate() {
+    let algo = document.getElementById("algorithm").value;
+    let quantum = parseInt(document.getElementById("quantum").value);
+    if (algo === "RR" && (!quantum || quantum <= 0)) {
+        alert("Enter valid Time Quantum!");
+        return;
+    }
+
+    let copy = JSON.parse(JSON.stringify(processes));
+    let time = 0;
+    let gantt = [];
+    let completed = [];
+
+    if (algo === "FCFS") {
+        copy.sort((a,b)=>a.arrival-b.arrival);
+        copy.forEach(p=>{
+            if (time < p.arrival) time = p.arrival;
+            let start = time;
+            time += p.burst;
+            gantt.push({pid:p.pid,start,end:time});
+            completed.push({...p,completion:time});
+        });
+    }
+
+    else if (algo === "SJF") {
+        let ready=[];
+        while(copy.length>0 || ready.length>0){
+            copy.forEach((p,i)=>{
+                if(p.arrival<=time){
+                    ready.push(p);
+                    copy.splice(i,1);
+                }
+            });
+            if(ready.length===0){ time++; continue; }
+            ready.sort((a,b)=>a.burst-b.burst);
+            let p=ready.shift();
+            let start=time;
+            time+=p.burst;
+            gantt.push({pid:p.pid,start,end:time});
+            completed.push({...p,completion:time});
+        }
+    }
+
+    else if (algo === "RR") {
+        copy.sort((a,b)=>a.arrival-b.arrival);
+        let queue=[];
+        while(copy.length>0 || queue.length>0){
+            while(copy.length>0 && copy[0].arrival<=time)
+                queue.push(copy.shift());
+            if(queue.length===0){ time++; continue; }
+            let p=queue.shift();
+            let exec=Math.min(quantum,p.remaining);
+            let start=time;
+            time+=exec;
+            p.remaining-=exec;
+            gantt.push({pid:p.pid,start,end:time});
+            while(copy.length>0 && copy[0].arrival<=time)
+                queue.push(copy.shift());
+            if(p.remaining>0) queue.push(p);
+            else completed.push({...p,completion:time});
+        }
+    }
+
+    displayResults(completed,gantt);
+}
+
+function displayResults(completed,gantt){
+    let table=document.getElementById("resultTable");
+    table.innerHTML="<tr><th>PID</th><th>Waiting Time</th><th>Turnaround Time</th></tr>";
+
+    let totalWaiting=0;
+
+    completed.forEach(p=>{
+        let turnaround=p.completion-p.arrival;
+        let waiting=turnaround-p.burst;
+        totalWaiting+=waiting;
+        let row=table.insertRow();
+        row.insertCell(0).innerText=p.pid;
+        row.insertCell(1).innerText=waiting;
+        row.insertCell(2).innerText=turnaround;
+    });
+
+    document.getElementById("avgWaiting").innerText=
+        "Average Waiting Time: "+(totalWaiting/completed.length).toFixed(2);
+
+    let ganttDiv=document.getElementById("ganttChart");
+    ganttDiv.innerHTML="";
+    gantt.forEach(g=>{
+        let block=document.createElement("div");
+        block.className="block";
+        block.innerHTML=`${g.pid}<span class="time">${g.start} - ${g.end}</span>`;
+        ganttDiv.appendChild(block);
+    });
+}
+
+function resetAll(){
+    processes=[];
+    document.getElementById("processTable").innerHTML=
+        "<tr><th>PID</th><th>Arrival</th><th>Burst</th></tr>";
+    document.getElementById("resultTable").innerHTML="";
+    document.getElementById("ganttChart").innerHTML="";
+    document.getElementById("avgWaiting").innerText="";
+}
+</script>
+
+</body>
+</html>
